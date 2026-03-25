@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Geometry Dash PRO FIX</title>
+
+<style>
+body {
+    margin: 0;
+    overflow: hidden;
+    background: black;
+    font-family: Arial;
+}
+
+/* MENÚ */
+.overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    background: linear-gradient(black,#111);
+    z-index: 100;
+}
+
+.hidden { display:none; }
+
+h1 {
+    color: cyan;
+    font-size: 50px;
+}
+
+button {
+    padding: 15px 25px;
+    margin: 10px;
+    border-radius: 10px;
+    border: none;
+    background: cyan;
+    color: black;
+}
+
+/* BOTONES */
+#jumpBtn {
+    position: fixed;
+    bottom: 40px;
+    right: 40px;
+    padding: 30px;
+    border-radius: 50%;
+    display: none;
+}
+
+#menuBtn {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    display: none;
+}
+</style>
+</head>
+
+<body>
+
+<div id="menu" class="overlay">
+    <h1>GEOMETRY DASH</h1>
+    <button onclick="startGame('pc')">PC</button>
+    <button onclick="startGame('mobile')">Móvil</button>
+</div>
+
+<div id="pause" class="overlay hidden">
+    <h1>PAUSA</h1>
+    <button onclick="resumeGame()">Continuar</button>
+    <button onclick="resetGame()">Reiniciar</button>
+    <button onclick="location.reload()">Salir</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<button id="jumpBtn">▲</button>
+<button id="menuBtn">MENU</button>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const menu = document.getElementById("menu");
+const pause = document.getElementById("pause");
+const jumpBtn = document.getElementById("jumpBtn");
+const menuBtn = document.getElementById("menuBtn");
+
+let isMobile = false;
+let running = false;
+
+let player = {
+    x: 120,
+    y: 0,
+    size: 40,
+    velY: 0,
+    gravity: 0.8,
+    jump: -15,
+    grounded: false,
+    rot: 0
+};
+
+let groundY;
+let obstacles = [];
+let frame = 0;
+let speed = 6;
+
+/* ====== RESIZE ====== */
+function resize(){
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    groundY = canvas.height - 120;
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ====== START ====== */
+function startGame(mode){
+    menu.classList.add("hidden");
+    canvas.style.display="block";
+    menuBtn.style.display="block";
+
+    if(mode==="mobile"){
+        isMobile = true;
+        jumpBtn.style.display="block";
+    }
+
+    resetGame();
+}
+
+/* ====== INPUT ====== */
+function doJump(){
+    if(player.grounded){
+        player.velY = player.jump;
+        player.grounded = false;
+    }
+}
+
+window.addEventListener("keydown",e=>{
+    if(!isMobile && e.code==="Space") doJump();
+});
+
+jumpBtn.addEventListener("touchstart",e=>{
+    e.preventDefault();
+    doJump();
+});
+
+/* ====== MENU ====== */
+menuBtn.onclick = ()=>{
+    running=false;
+    pause.classList.remove("hidden");
+};
+
+function resumeGame(){
+    pause.classList.add("hidden");
+    running=true;
+    loop();
+}
+
+/* ====== RESET ====== */
+function resetGame(){
+    player.y = groundY - player.size;
+    player.velY = 0;
+    player.grounded = true;
+    player.rot = 0;
+
+    obstacles = [];
+    frame = 0;
+    speed = 6;
+
+    pause.classList.add("hidden");
+    running = true;
+    loop();
+}
+
+/* ====== BACKGROUND ====== */
+function drawBG(){
+    let g = ctx.createLinearGradient(0,0,0,canvas.height);
+    g.addColorStop(0,"#001");
+    g.addColorStop(1,"#111");
+    ctx.fillStyle=g;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+}
+
+/* ====== PLAYER ====== */
+function updatePlayer(){
+    player.velY += player.gravity;
+    player.y += player.velY;
+
+    if(player.y >= groundY - player.size){
+        player.y = groundY - player.size;
+        player.velY = 0;
+        player.grounded = true;
+        player.rot = 0;
+    } else {
+        player.rot += 10;
+    }
+}
+
+function drawPlayer(){
+    ctx.save();
+    ctx.translate(player.x+20, player.y+20);
+    ctx.rotate(player.rot*Math.PI/180);
+    ctx.fillStyle="cyan";
+    ctx.fillRect(-20,-20,40,40);
+    ctx.restore();
+}
+
+/* ====== GROUND ====== */
+function drawGround(){
+    ctx.fillStyle="white";
+    ctx.fillRect(0,groundY,canvas.width,5);
+}
+
+/* ====== OBSTACLES ====== */
+function spawnObstacle(){
+    obstacles.push({x:canvas.width, size:40});
+}
+
+function updateObstacles(){
+    for(let o of obstacles){
+        o.x -= speed;
+
+        if(
+            player.x < o.x+o.size &&
+            player.x+player.size > o.x &&
+            player.y+player.size > groundY - o.size
+        ){
+            gameOver();
+        }
+    }
+    obstacles = obstacles.filter(o=>o.x>-50);
+}
+
+function drawObstacles(){
+    ctx.fillStyle="red";
+    for(let o of obstacles){
+        ctx.beginPath();
+        ctx.moveTo(o.x,groundY);
+        ctx.lineTo(o.x+o.size/2,groundY-o.size);
+        ctx.lineTo(o.x+o.size,groundY);
+        ctx.fill();
+    }
+}
+
+/* ====== GAME OVER ====== */
+function gameOver(){
+    running=false;
+    setTimeout(resetGame,600);
+}
+
+/* ====== LOOP ====== */
+function loop(){
+    if(!running) return;
+
+    drawBG();
+    drawGround();
+
+    updatePlayer();
+    drawPlayer();
+
+    updateObstacles();
+    drawObstacles();
+
+    frame++;
+    if(frame % 90 === 0) spawnObstacle();
+    if(frame % 300 === 0) speed += 0.5;
+
+    requestAnimationFrame(loop);
+}
+</script>
+
+</body>
+</html>
